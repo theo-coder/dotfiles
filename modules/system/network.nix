@@ -1,5 +1,4 @@
-{ ... }:
-{
+{ ... }: {
   flake.modules.nixos.network =
     {
       config,
@@ -21,6 +20,11 @@
       # Make /etc/hosts a regular writable file (0644) instead of a read-only symlink to /nix/store,
       # and preserve any extra entries added in /etc/hosts.local across nixos-rebuild.
       environment.etc.hosts.mode = "0644";
+
+      virtualisation.docker.daemon.settings.dns = [
+        "1.1.1.1"
+        "9.9.9.9"
+      ];
 
       system.activationScripts.hybridHosts = {
         deps = [ "etc" ];
