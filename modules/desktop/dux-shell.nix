@@ -43,7 +43,7 @@
             function niriCurrentIdx(raw, screenName, followFocus) {
                 if (raw.allWorkspaces.length === 0)
                     return 1;
-                const hasNamed = raw.allWorkspaces.some(ws => ws.name && ws.name !== "");
+                const hasNamed = raw.allWorkspaces.some(ws => ws.name && ws.name !== "" && !niriScratchpad(ws));
                 if (hasNamed) {
                     const target = (!screenName || followFocus)
                         ? (raw.allWorkspaces.find(ws => ws.is_focused) || raw.allWorkspaces.find(ws => ws.is_active))
@@ -56,32 +56,35 @@
                 return active ? active.idx : 1;
             }"""
 
-            old_for_screen = """function niriWorkspacesForScreen(raw, screenName, followFocus, occupiedOnly, cache) {
+            old_for_screen = """function niriWorkspacesForScreen(raw, screenName, followFocus, occupiedOnly, cache, showSpecial) {
                 const all = raw.allWorkspaces;
                 if (all.length === 0)
                     return niriFallback().map(niriRecord);
                 dropStale(cache, new Set(all.map(ws => String(ws.id))));
-                const onScreen = !screenName || followFocus ? raw.currentOutputWorkspaces : all.filter(ws => ws.output === screenName);
+                const onScreen = (!screenName || followFocus ? raw.currentOutputWorkspaces : all.filter(ws => ws.output === screenName)).filter(ws => !niriScratchpad(ws));
                 const sorted = (onScreen.length > 0 ? onScreen : niriFallback()).slice().sort((a, b) => a.idx - b.idx);
                 const workspaces = occupiedOnly ? sorted.filter(ws => ws.is_active || (raw.windows?.some(win => win.workspace_id === ws.id) ?? false)) : sorted;
-                return workspaces.map(ws => reuse(cache, ws.id, niriRecord(ws)));
+                const records = workspaces.map(ws => reuse(cache, ws.id, niriRecord(ws)));
+                return showSpecial ? records.concat(niriScratchpadWorkspaces(raw)) : records;
             }"""
 
-            new_for_screen = """function niriWorkspacesForScreen(raw, screenName, followFocus, occupiedOnly, cache) {
+            new_for_screen = """function niriWorkspacesForScreen(raw, screenName, followFocus, occupiedOnly, cache, showSpecial) {
                 const all = raw.allWorkspaces;
                 if (all.length === 0)
                     return niriFallback().map(niriRecord);
                 dropStale(cache, new Set(all.map(ws => String(ws.id))));
-                const named = all.filter(ws => ws.name && ws.name !== "");
+                const named = all.filter(ws => ws.name && ws.name !== "" && !niriScratchpad(ws));
                 if (named.length > 0) {
                     const sortedNamed = named.slice().sort(niriSortOrder);
                     const filtered = occupiedOnly ? sortedNamed.filter(ws => ws.is_active || (raw.windows?.some(win => win.workspace_id === ws.id) ?? false)) : sortedNamed;
-                    return filtered.map(ws => reuse(cache, ws.id, niriRecord(ws)));
+                    const namedRecords = filtered.map(ws => reuse(cache, ws.id, niriRecord(ws)));
+                    return showSpecial ? namedRecords.concat(niriScratchpadWorkspaces(raw)) : namedRecords;
                 }
-                const onScreen = !screenName || followFocus ? raw.currentOutputWorkspaces : all.filter(ws => ws.output === screenName);
+                const onScreen = (!screenName || followFocus ? raw.currentOutputWorkspaces : all.filter(ws => ws.output === screenName)).filter(ws => !niriScratchpad(ws));
                 const sorted = (onScreen.length > 0 ? onScreen : niriFallback()).slice().sort((a, b) => a.idx - b.idx);
                 const workspaces = occupiedOnly ? sorted.filter(ws => ws.is_active || (raw.windows?.some(win => win.workspace_id === ws.id) ?? false)) : sorted;
-                return workspaces.map(ws => reuse(cache, ws.id, niriRecord(ws)));
+                const records = workspaces.map(ws => reuse(cache, ws.id, niriRecord(ws)));
+                return showSpecial ? records.concat(niriScratchpadWorkspaces(raw)) : records;
             }"""
 
             assert old_curr in wm, "old_curr not found in WorkspaceModel.js"
@@ -98,16 +101,20 @@
             new_key = """        case "niri":
                         return (record.name && record.name !== "") ? record.id : record.idx;"""
 
-            old_switch = """        case "niri":
-                        NiriService.switchToWorkspace(record.id);
+            old_switch = """                NiriService.switchToWorkspace(record.id);
                         return;"""
-            new_switch = """        case "niri":
-                        NiriService.switchToWorkspace(record.id, screenName, record.name);
+            new_switch = """                NiriService.switchToWorkspace(record.id, screenName, record.name);
                         return;"""
+
+            old_current = """        case "niri":
+                        return record.special === true ? record.active === true : record.idx === currentKey;"""
+            new_current = """        case "niri":
+                        return record.special === true ? record.active === true : _workspaceKey(record) === currentKey;"""
 
             assert old_key in cs, "old_key not found in CompositorService.qml"
             assert old_switch in cs, "old_switch not found in CompositorService.qml"
-            cs = cs.replace(old_key, new_key, 1).replace(old_switch, new_switch, 1)
+            assert old_current in cs, "old_current not found in CompositorService.qml"
+            cs = cs.replace(old_key, new_key, 1).replace(old_switch, new_switch, 1).replace(old_current, new_current, 1)
             cs_path.write_text(cs)
 
             # 3. NiriService.qml: move workspace to target monitor when switching to a shared named workspace

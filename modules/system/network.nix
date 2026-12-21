@@ -21,10 +21,10 @@
       # and preserve any extra entries added in /etc/hosts.local across nixos-rebuild.
       environment.etc.hosts.mode = "0644";
 
-      virtualisation.docker.daemon.settings.dns = [
-        "1.1.1.1"
-        "9.9.9.9"
-      ];
+      #virtualisation.docker.daemon.settings.dns = [
+      #  "1.1.1.1"
+      #  "9.9.9.9"
+      #];
 
       system.activationScripts.hybridHosts = {
         deps = [ "etc" ];
