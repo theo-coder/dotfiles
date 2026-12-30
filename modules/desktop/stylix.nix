@@ -2,13 +2,29 @@
 {
   flake.modules.nixos.stylix =
     { pkgs, ... }:
+    let
+      # Use the prebuilt cursors so updating nixpkgs doesn't pull in Inkscape.
+      numixCursor = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
+        pname = "numix-cursor-theme";
+        version = "1.2";
+        src = pkgs.fetchurl {
+          url = "https://github.com/numixproject/numix-cursor-theme/releases/download/v${finalAttrs.version}/numix-cursor-${finalAttrs.version}.tar";
+          hash = "sha256-DFY59ICX8pq+d06AcA3d8b7yp8WcqKx5l67v+7/Ml4Q=";
+        };
+        sourceRoot = ".";
+        installPhase = ''
+          mkdir -p "$out/share/icons"
+          cp -a Numix-Cursor Numix-Cursor-Light "$out/share/icons/"
+        '';
+      });
+    in
     {
       imports = [ inputs.stylix.nixosModules.stylix ];
 
       environment.systemPackages = with pkgs; [
         papirus-icon-theme
         adw-gtk3
-        numix-cursor-theme
+        numixCursor
       ];
 
       fonts.packages = with pkgs; [
@@ -55,7 +71,7 @@
 
         cursor = {
           name = "Numix-Cursor";
-          package = pkgs.numix-cursor-theme;
+          package = numixCursor;
           size = 35;
         };
       };
